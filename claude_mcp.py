@@ -11,7 +11,8 @@ servers are code-intelligence backends that plugins can add.
 Sources:
   - Servers and their status: the `system/init` event of a headless `claude -p` session
     (killed before the model replies), run from the current folder.
-  - Turned off here: `disabledMcpServers` for the current folder in ~/.claude.json.
+  - Turned off here: `disabledMcpServers` for the current folder in ~/.claude.json
+    (or $CLAUDE_CONFIG_DIR/.claude.json if that is set).
     Turning a server off with /mcp applies to one folder (project) at a time.
   - Use: MCP tool calls in your ~50 most recent session transcripts, all projects.
   - LSP servers: each loaded plugin's .lsp.json or the `lspServers` key of its plugin.json.
@@ -24,7 +25,7 @@ import re
 import time
 from pathlib import Path
 
-from common import load_json, recent_transcripts, session_init, table, wrap
+from common import CLAUDE_JSON, load_json, recent_transcripts, session_init, table, wrap
 
 SOURCES = {"plugin": "Plugins", "user": "Yours (~/.claude.json)", "local": "This folder only",
            "project": "Project (.mcp.json)", "claudeai": "claude.ai connectors",
@@ -70,7 +71,7 @@ def lsp_servers(plugins):
 def main():
     init = session_init()
     servers = init.get("mcp_servers", [])
-    here = load_json(Path.home() / ".claude.json").get("projects", {}).get(str(Path.cwd()), {})
+    here = load_json(CLAUDE_JSON).get("projects", {}).get(str(Path.cwd()), {})
     off_here = set(here.get("disabledMcpServers") or [])
     calls, span = usage()
 

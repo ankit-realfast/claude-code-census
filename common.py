@@ -7,7 +7,11 @@ import textwrap
 import urllib.request
 from pathlib import Path
 
-HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
+_CONFIG_DIR = os.environ.get("CLAUDE_CONFIG_DIR")
+HOME = Path(_CONFIG_DIR or Path.home() / ".claude").expanduser()
+# Claude Code's own state file; moves into CLAUDE_CONFIG_DIR when that is set (docs:
+# claude-directory). Holds MCP servers and per-folder state.
+CLAUDE_JSON = (HOME if _CONFIG_DIR else Path.home()) / ".claude.json"
 DOCS = "https://code.claude.com/docs/en/"
 
 def _settings_sources():
