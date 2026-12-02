@@ -15,8 +15,8 @@ Sources:
     (or $CLAUDE_CONFIG_DIR/.claude.json if that is set).
     Turning a server off with /mcp applies to one folder (project) at a time.
   - Use: MCP tool calls in your ~50 most recent session transcripts, all projects.
-  - Tools and tokens: `/context` run headless (no model turn, no cost). Only servers
-    that finished connecting are measured; the rest show '-'.
+  - Tools and tokens: `/context` run headless (no model turn, no cost). The script waits for
+    servers to connect first (MCP_CONNECTION_NONBLOCKING=0), as a terminal session does.
   - LSP servers: each loaded plugin's .lsp.json or the `lspServers` key of its plugin.json.
 
 No server commands, URLs, environment values or headers are printed: they can hold
@@ -128,11 +128,11 @@ def main():
           ["Server", "Source", "Status", "Tools", "Tokens", "Calls", "Last used"], rows,
           ["<", "<", "<", ">", ">", ">", "<"])
     print("'off here' = turned off with /mcp for this folder only; it may be on elsewhere.\n"
-          "'not checked*' = still connecting when the script stopped its session; these\n"
-          "connect normally in a real session.\n"
           "Tokens = size of the server's tool definitions, from /context. Most tools are\n"
-          "deferred: they cost tokens only once Claude loads them. '-' = not connected yet\n"
-          "when measured, so not counted.")
+          "deferred: they cost tokens only once Claude loads them. '-' = not connected.")
+    if any(r[2] == STATUS["pending"] for r in rows_all):
+        print("'not checked*' = still connecting after the wait (MCP_CONNECT_TIMEOUT_MS); "
+              "these\nconnect normally in a real session.")
 
     # ---- Table 3: LSP servers
     plugins = [p for p in init.get("plugins", []) if not p.get("source", "").endswith("@builtin")]

@@ -56,6 +56,10 @@ CLAUDE = find_claude()
 # this your org's managed plugins silently fail to load (seen when run from an editor).
 CLAUDE_ENV = {**os.environ, "PATH": os.pathsep.join(
     [str(Path(CLAUDE).parent) if CLAUDE else "", os.environ.get("PATH", "")])}
+# MCP servers connect in the background by default, so a headless session would report
+# them before they finish. Wait for them (docs: env-vars, MCP_CONNECTION_NONBLOCKING).
+CLAUDE_ENV["MCP_CONNECTION_NONBLOCKING"] = "0"
+CLAUDE_ENV.setdefault("MCP_CONNECT_TIMEOUT_MS", "15000")
 
 
 def run(args, timeout=60):

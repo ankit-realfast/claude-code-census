@@ -55,8 +55,7 @@ python3 claude_hooks.py --detail
 
 Lists every MCP server (a connection to an external tool) by source: plugins, yours,
 the project's, or claude.ai connectors. Shows each one's status, whether it is turned
-off for the current folder, and how often you called it recently, and its tool count and token cost from `/context` (only
-for servers that finished connecting). Also lists LSP servers
+off for the current folder, and how often you called it recently, and its tool count and token cost from `/context`. Also lists LSP servers
 that plugins add. Commands, URLs and headers are never printed.
 
 ```
