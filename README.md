@@ -1,0 +1,17 @@
+# claude-skills-census
+
+Counts the Claude Code skills you have and shows where each one comes from:
+marketplace plugins, built-in plugins, bundled with Claude Code, synced from
+claude.ai, or your own. Every skill is counted once.
+
+```
+python3 skills_census.py            # summary: skills by source, all plugins
+python3 skills_census.py --detail   # adds every skill name and what isn't counted
+```
+
+Needs Python 3.8+ and the `claude` CLI. Nothing is hardcoded: it reads a headless
+`claude -p` session's startup event (killed before the model replies), `claude plugin`
+commands, your settings files, and the official commands reference page.
+
+The bundled count reflects headless mode and can differ by a few from `/reload-skills`
+in the terminal. The script's docstring explains why.
