@@ -24,6 +24,17 @@ headers, so don't paste the output anywhere public.
 python3 claude_env.py
 ```
 
+## claude_hooks.py
+
+Lists every hook (a script Claude Code runs automatically on an event) by source,
+from plugins and settings files, and how fast each event's hooks run, from your recent
+session transcripts. `--detail` adds every hook's matcher and command.
+
+```
+python3 claude_hooks.py
+python3 claude_hooks.py --detail
+```
+
 ## Notes
 
 The bundled count reflects headless mode and can differ by a few from `/reload-skills`

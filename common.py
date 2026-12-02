@@ -1,11 +1,91 @@
-"""Helpers shared by skills_census.py and claude_env.py."""
+"""Helpers shared by skills_census.py, claude_env.py and claude_hooks.py."""
 import json
+import os
+import shutil
+import subprocess
 import textwrap
 import urllib.request
 from pathlib import Path
 
 HOME = Path.home() / ".claude"
 DOCS = "https://code.claude.com/docs/en/"
+
+def _settings_sources():
+    """Settings files, lowest priority first; where a key is set twice, the later one wins.
+    A file is listed once: run from your home folder, "project" settings are your own."""
+    seen, out = set(), []
+    for label, path in [
+        ("you", HOME / "settings.json"),
+        ("you (local)", HOME / "settings.local.json"),
+        ("project", Path.cwd() / ".claude/settings.json"),
+        ("project (local)", Path.cwd() / ".claude/settings.local.json"),
+        ("org", HOME / "remote-settings.json"),
+        ("managed", Path("/Library/Application Support/ClaudeCode/managed-settings.json")),
+        ("managed", Path("/etc/claude-code/managed-settings.json")),
+    ]:
+        key = path.resolve()
+        if key not in seen:
+            seen.add(key)
+            out.append((label, path))
+    return out
+
+
+SETTINGS_SOURCES = _settings_sources()
+
+
+def find_claude():
+    """The claude CLI: PATH first, then the usual install spots (editors often run
+    scripts with a PATH that lacks ~/.local/bin)."""
+    for c in [shutil.which("claude"), Path.home() / ".local/bin/claude",
+              Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude"),
+              Path.home() / ".npm-global/bin/claude"]:
+        if c and Path(c).is_file():
+            return str(c)
+    return None
+
+
+NO_CLAUDE = ("Can't find the `claude` command. Add its folder to PATH "
+             "(usually ~/.local/bin) and run again.")
+CLAUDE = find_claude()
+# Child env with claude's folder on PATH: claude re-runs itself by name, and without
+# this your org's managed plugins silently fail to load (seen when run from an editor).
+CLAUDE_ENV = {**os.environ, "PATH": os.pathsep.join(
+    [str(Path(CLAUDE).parent) if CLAUDE else "", os.environ.get("PATH", "")])}
+
+
+def run(args, timeout=60):
+    """stdout of a command run with CLAUDE_ENV, or "" if it fails."""
+    if args and args[0] is None:
+        raise SystemExit(NO_CLAUDE)
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout,
+                              env=CLAUDE_ENV).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def session_init():
+    """Start a headless session, return its init event, kill it before the model answers."""
+    if CLAUDE is None:
+        raise SystemExit(NO_CLAUDE)
+    p = subprocess.Popen(
+        [CLAUDE, "-p", "--output-format", "stream-json", "--verbose",
+         "--max-turns", "1", "--no-session-persistence"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        env=CLAUDE_ENV)
+    p.stdin.write("hi")
+    p.stdin.close()
+    try:
+        for line in p.stdout:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get("type") == "system" and event.get("subtype") == "init":
+                return event
+    finally:
+        p.kill()
+    raise SystemExit("Could not read the session init event from `claude -p`.")
 
 
 def load_json(path):

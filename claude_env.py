@@ -18,18 +18,8 @@ Sources:
 """
 import os
 import re
-from pathlib import Path
 
-from common import HOME, fetch_docs, load_json, table, wrap
-
-SOURCES = [  # (label, path), lowest priority first
-    ("you", HOME / "settings.json"),
-    ("project", Path.cwd() / ".claude/settings.json"),
-    ("local", Path.cwd() / ".claude/settings.local.json"),
-    ("org", HOME / "remote-settings.json"),
-    ("managed", Path("/Library/Application Support/ClaudeCode/managed-settings.json")),
-    ("managed", Path("/etc/claude-code/managed-settings.json")),
-]
+from common import SETTINGS_SOURCES, fetch_docs, load_json, table, wrap
 
 
 def documented_vars():
@@ -52,7 +42,7 @@ def main():
 
     # key -> [(label, value)] in priority order; the last entry wins
     found = {}
-    for label, path in SOURCES:
+    for label, path in SETTINGS_SOURCES:
         for k, v in (load_json(path).get("env") or {}).items():
             found.setdefault(k, []).append((label, v))
     shell = {k: v for k, v in os.environ.items() if k in docs and k not in found}

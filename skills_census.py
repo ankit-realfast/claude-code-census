@@ -27,68 +27,17 @@ Chrome) never appear headless. artifact-design and keybindings-help are in no
 readable source. So the invocable total can differ by a few from /reload-skills.
 """
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
-from common import DOCS, HOME, fetch_docs, fill, load_json, table
+from common import (CLAUDE, DOCS, HOME, fetch_docs, fill, load_json, run, session_init,
+                    table)
 
-
-
-def find_claude():
-    """The claude CLI: PATH first, then the usual install spots (editors often run
-    scripts with a PATH that lacks ~/.local/bin)."""
-    for c in [shutil.which("claude"), Path.home() / ".local/bin/claude",
-              Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude"),
-              Path.home() / ".npm-global/bin/claude"]:
-        if c and Path(c).is_file():
-            return str(c)
-    raise SystemExit("Can't find the `claude` command. Add its folder to PATH "
-                     "(usually ~/.local/bin) and run again.")
-
-
-CLAUDE = find_claude()
-# Child env with claude's folder on PATH: claude re-runs itself by name, and without
-# this your org's managed plugins silently fail to load (seen when run from an editor).
-CLAUDE_ENV = {**os.environ,
-              "PATH": os.pathsep.join([str(Path(CLAUDE).parent), os.environ.get("PATH", "")])}
 DOCS_URL = DOCS + "commands.md"
 
 
 # ---------------------------------------------------------------- sources
-
-def run(args, timeout=60):
-    try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout,
-                              env=CLAUDE_ENV).stdout
-    except (OSError, subprocess.SubprocessError):
-        return ""
-
-
-def session_init():
-    """Start a headless session, return its init event, kill it before the model answers."""
-    p = subprocess.Popen(
-        [CLAUDE, "-p", "--output-format", "stream-json", "--verbose",
-         "--max-turns", "1", "--no-session-persistence"],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-        env=CLAUDE_ENV)
-    p.stdin.write("hi")
-    p.stdin.close()
-    try:
-        for line in p.stdout:
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if event.get("type") == "system" and event.get("subtype") == "init":
-                return event
-    finally:
-        p.kill()
-    raise SystemExit("Could not read the session init event from `claude -p`.")
-
 
 def builtin_skills(plugin_id):
     """Skill names a built-in plugin adds, from `claude plugin details`."""
