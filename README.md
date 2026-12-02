@@ -1,17 +1,65 @@
 # claude-skills-census
 
-Counts the Claude Code skills you have and shows where each one comes from:
-marketplace plugins, built-in plugins, bundled with Claude Code, synced from
-claude.ai, or your own. Every skill is counted once.
+Five scripts that show what your Claude Code setup loads, where each piece comes from,
+and how the numbers line up with `/reload-plugins` and `/reload-skills`.
+
+| Script | Shows | Matches |
+|---|---|---|
+| `claude_skills.py` | Skills by source, and every plugin | `/reload-plugins` skills; `/reload-skills` within a few |
+| `claude_agents.py` | Agents (subagents) by source | `/reload-plugins` agents |
+| `claude_hooks.py` | Hooks by source, and how fast they run | `/reload-plugins` hooks |
+| `claude_mcp.py` | MCP servers and LSP servers, status and use | `/reload-plugins` MCP and LSP servers |
+| `claude_env.py` | Environment variables, values, where each is set | — |
+
+Needs Python 3.8+ and the `claude` CLI. Nothing is hardcoded: the scripts read a
+headless `claude -p` session's startup event (killed before the model replies),
+`claude plugin` commands, your settings files, your recent session transcripts, and the
+official docs. Run them from the folder whose project settings you want to include.
+
+## claude_skills.py
+
+Counts your skills and shows where each comes from: marketplace plugins, built-in
+plugins, bundled with Claude Code, synced from claude.ai, or your own. Every skill is
+counted once.
 
 ```
-python3 skills_census.py            # summary: skills by source, all plugins
-python3 skills_census.py --detail   # adds every skill name and what isn't counted
+python3 claude_skills.py            # summary: skills by source, all plugins
+python3 claude_skills.py --detail   # adds every skill name and what isn't counted
 ```
 
-Needs Python 3.8+ and the `claude` CLI. Nothing is hardcoded: it reads a headless
-`claude -p` session's startup event (killed before the model replies), `claude plugin`
-commands, your settings files, and the official commands reference page.
+The bundled count reflects headless mode and can differ by a few from `/reload-skills`
+in the terminal. The script's docstring explains why.
+
+## claude_agents.py
+
+Lists every agent (subagent) Claude Code can hand work to: built-in, from plugins, your
+own (`~/.claude/agents`) or the project's, with what each is for.
+
+```
+python3 claude_agents.py
+```
+
+## claude_hooks.py
+
+Lists every hook (a script Claude Code runs automatically on an event) by source, from
+plugins and settings files, and how fast each event's hooks run, from your recent
+session transcripts. `--detail` adds every hook's matcher and command.
+
+```
+python3 claude_hooks.py
+python3 claude_hooks.py --detail
+```
+
+## claude_mcp.py
+
+Lists every MCP server (a connection to an external tool) by source: plugins, yours,
+the project's, or claude.ai connectors. Shows each one's status, whether it is turned
+off for the current folder, and how often you called it recently. Also lists LSP servers
+that plugins add. Commands, URLs and headers are never printed.
+
+```
+python3 claude_mcp.py
+```
 
 ## claude_env.py
 
@@ -23,29 +71,3 @@ headers, so don't paste the output anywhere public.
 ```
 python3 claude_env.py
 ```
-
-## claude_hooks.py
-
-Lists every hook (a script Claude Code runs automatically on an event) by source,
-from plugins and settings files, and how fast each event's hooks run, from your recent
-session transcripts. `--detail` adds every hook's matcher and command.
-
-```
-python3 claude_hooks.py
-python3 claude_hooks.py --detail
-```
-
-## claude_agents.py
-
-Lists every agent (subagent) Claude Code can hand work to: built-in, from plugins, your
-own (`~/.claude/agents`) or the project's, with what each is for. The total should match
-the agents count of `/reload-plugins`.
-
-```
-python3 claude_agents.py
-```
-
-## Notes
-
-The bundled count reflects headless mode and can differ by a few from `/reload-skills`
-in the terminal. The script's docstring explains why.

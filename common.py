@@ -1,4 +1,4 @@
-"""Helpers shared by skills_census.py, claude_env.py and claude_hooks.py."""
+"""Helpers shared by claude_skills.py, claude_env.py and claude_hooks.py."""
 import json
 import os
 import shutil
@@ -103,6 +103,18 @@ def fetch_docs(page):
         return urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
     except Exception:
         return None
+
+
+def recent_transcripts(n=50):
+    """The n most recently changed session transcripts, and their date range as
+    (count, "dd Mon", "dd Mon") or None."""
+    import time
+    files = sorted(HOME.glob("projects/*/*.jsonl"), key=lambda f: f.stat().st_mtime,
+                   reverse=True)[:n]
+    if not files:
+        return [], None
+    fmt = lambda f: time.strftime("%d %b", time.localtime(f.stat().st_mtime))
+    return files, (len(files), fmt(files[-1]), fmt(files[0]))
 
 
 def fill(items, width=62):

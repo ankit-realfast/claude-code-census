@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Claude MCP: every MCP server and LSP server Claude Code connects to, where each comes
+from, its status, and how much you use it.
+
+Usage:
+  python3 claude_mcp.py
+
+MCP servers are connections to external tools (Slack, a database, a browser...). LSP
+servers are code-intelligence backends that plugins can add.
+
+Sources:
+  - Servers and their status: the `system/init` event of a headless `claude -p` session
+    (killed before the model replies), run from the current folder.
+  - Turned off here: `disabledMcpServers` for the current folder in ~/.claude.json.
+    Turning a server off with /mcp applies to one folder (project) at a time.
+  - Use: MCP tool calls in your ~50 most recent session transcripts, all projects.
+  - LSP servers: each loaded plugin's .lsp.json or the `lspServers` key of its plugin.json.
+
+No server commands, URLs, environment values or headers are printed: they can hold
+secrets. The plugins count should match "plugin MCP server(s)" in `/reload-plugins`.
+"""
+import json
+import re
+import time
+from pathlib import Path
+
+from common import load_json, recent_transcripts, session_init, table, wrap
+
+SOURCES = {"plugin": "Plugins", "user": "Yours (~/.claude.json)", "local": "This folder only",
+           "project": "Project (.mcp.json)", "claudeai": "claude.ai connectors",
+           "managed": "Managed by your org"}
+STATUS = {"connected": "connected", "needs-auth": "needs sign-in", "pending": "not checked*",
+          "failed": "failed", "disabled": "off"}
+
+
+def normalize(name):
+    """The server name as it appears in tool names: mcp__<normalized>__<tool>."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def usage():
+    """{normalized server: (calls, last used timestamp)} from recent transcripts."""
+    files, span = recent_transcripts()
+    calls = {}
+    for f in files:
+        mtime = f.stat().st_mtime
+        try:
+            text = f.read_text(errors="replace")
+        except OSError:
+            continue
+        for server in re.findall(r'"type":\s*"tool_use"[^{}]*?"name":\s*"mcp__(.+?)__', text):
+            n, last = calls.get(server, (0, 0))
+            calls[server] = (n + 1, max(last, mtime))
+    return calls, span
+
+
+def lsp_servers(plugins):
+    """[(plugin, server name)] for LSP servers that loaded plugins declare."""
+    out = []
+    for p in plugins:
+        root = Path(p.get("path") or "")
+        declared = load_json(root / ".lsp.json") or \
+            load_json(root / ".claude-plugin/plugin.json").get("lspServers") or {}
+        if isinstance(declared, str):
+            declared = load_json(root / declared)
+        out += [(p["name"], name) for name in declared] if isinstance(declared, dict) else []
+    return out
+
+
+def main():
+    init = session_init()
+    servers = init.get("mcp_servers", [])
+    here = load_json(Path.home() / ".claude.json").get("projects", {}).get(str(Path.cwd()), {})
+    off_here = set(here.get("disabledMcpServers") or [])
+    calls, span = usage()
+
+    rows_all, by_source = [], {}
+    for s in servers:
+        name, src = s["name"], s.get("source", "?")
+        status = "off here" if name in off_here else STATUS.get(s.get("status"), s.get("status"))
+        n, last = calls.get(normalize(name), (0, 0))
+        rows_all.append((src, name, status, n, last))
+        by_source.setdefault(src, []).append((status, n))
+
+    used = sum(1 for r in rows_all if r[3])
+    print(f"{len(servers)} MCP servers: " + ", ".join(
+        f"{SOURCES.get(k, k).split(' (')[0]} {len(v)}" for k, v in by_source.items())
+        + f". {used} used in your last {span[0] if span else 0} sessions.")
+
+    # ---- Table 1: by source
+    rows = []
+    for src, items in by_source.items():
+        count = lambda st: sum(1 for s, _ in items if s == st)
+        rows.append((SOURCES.get(src, src), len(items), count("connected"),
+                     count("needs sign-in"), count("off here"), sum(1 for _, n in items if n)))
+    rows += [None, ("Total", len(servers), sum(r[2] for r in rows), sum(r[3] for r in rows),
+                    sum(r[4] for r in rows), used)]
+    table("1. MCP servers by source", ["Source", "Servers", "Connected", "Needs sign-in",
+                                       "Off here", "Used recently"], rows,
+          ["<", ">", ">", ">", ">", ">"])
+    print(f"Plugins row should match \"plugin MCP server\" in /reload-plugins "
+          f"({len(by_source.get('plugin', []))}).")
+
+    # ---- Table 2: every server
+    order = list(SOURCES)
+    rows = [(wrap(name, 44), SOURCES.get(src, src).split(" (")[0], status, n or "-",
+             time.strftime("%d %b", time.localtime(last)) if last else "-")
+            for src, name, status, n, last in sorted(
+                rows_all, key=lambda r: (order.index(r[0]) if r[0] in order else 99, -r[3],
+                                         r[1].lower()))]
+    when = f"last {span[0]} sessions, {span[1]} to {span[2]}" if span else "no transcripts"
+    table(f"2. Every MCP server (calls from your {when})",
+          ["Server", "Source", "Status", "Calls", "Last used"], rows,
+          ["<", "<", "<", ">", "<"])
+    print("'off here' = turned off with /mcp for this folder only; it may be on elsewhere.\n"
+          "'not checked*' = still connecting when the script stopped its session; these\n"
+          "connect normally in a real session.")
+
+    # ---- Table 3: LSP servers
+    plugins = [p for p in init.get("plugins", []) if not p.get("source", "").endswith("@builtin")]
+    lsp = lsp_servers(plugins)
+    if lsp:
+        table("3. LSP servers", ["Plugin", "Server"], lsp)
+    else:
+        print(f"\n3. LSP servers: none (checked {len(plugins)} plugins; should match "
+              "/reload-plugins).")
+
+
+if __name__ == "__main__":
+    main()

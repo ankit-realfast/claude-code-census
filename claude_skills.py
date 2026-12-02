@@ -2,8 +2,8 @@
 """Skills census: how many Claude Code skills you have, and where they come from.
 
 Usage:
-  python3 skills_census.py            short summary (answer first)
-  python3 skills_census.py --detail   adds bundled-skill names and other commands
+  python3 claude_skills.py            short summary (answer first)
+  python3 claude_skills.py --detail   adds bundled-skill names and other commands
 
 Each skill is counted exactly once, by source:
   plugins (marketplace) | built-in plugins | bundled | synced from claude.ai | your own

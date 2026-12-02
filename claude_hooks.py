@@ -25,7 +25,8 @@ import statistics
 import sys
 from pathlib import Path
 
-from common import HOME, SETTINGS_SOURCES, load_json, session_init, table, wrap
+from common import (SETTINGS_SOURCES, load_json, recent_transcripts, session_init, table,
+                    wrap)
 
 TRANSCRIPTS = 50
 
@@ -62,8 +63,7 @@ def plugin_hooks(plugin):
 
 def hook_timings():
     """{(event, trigger): [durations ms], ...}, timeouts, and the transcript date range."""
-    files = sorted(HOME.glob("projects/*/*.jsonl"), key=lambda f: f.stat().st_mtime,
-                   reverse=True)[:TRANSCRIPTS]
+    files, span = recent_transcripts(TRANSCRIPTS)
     runs, timeouts = {}, {}
     for f in files:
         try:
@@ -85,11 +85,6 @@ def hook_timings():
             runs.setdefault(key, []).append(a["durationMs"])
             if a.get("timedOut"):
                 timeouts[key] = timeouts.get(key, 0) + 1
-    span = None
-    if files:
-        days = [f.stat().st_mtime for f in files]
-        fmt = lambda t: __import__("time").strftime("%d %b", __import__("time").localtime(t))
-        span = (len(files), fmt(min(days)), fmt(max(days)))
     return runs, timeouts, span
 
 
