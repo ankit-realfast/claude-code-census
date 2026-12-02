@@ -5,7 +5,7 @@ and how the numbers line up with `/reload-plugins` and `/reload-skills`.
 
 | Script | Shows | Matches |
 |---|---|---|
-| `claude_skills.py` | Skills by source, and every plugin | `/reload-plugins` skills; `/reload-skills` within a few |
+| `claude_skills.py` | Skills by source with token cost, and every plugin | `/reload-plugins` skills; `/reload-skills` within a few |
 | `claude_agents.py` | Agents (subagents) by source | `/reload-plugins` agents |
 | `claude_hooks.py` | Hooks by source, and how fast they run | `/reload-plugins` hooks |
 | `claude_mcp.py` | MCP servers and LSP servers, status and use | `/reload-plugins` MCP and LSP servers |
@@ -20,7 +20,8 @@ official docs. Run them from the folder whose project settings you want to inclu
 
 Counts your skills and shows where each comes from: marketplace plugins, built-in
 plugins, bundled with Claude Code, synced from claude.ai, or your own. Every skill is
-counted once.
+counted once. Token costs come from `/context` run headless (no model turn, no
+cost), so they match the per-skill figures `/context` shows in your terminal.
 
 ```
 python3 claude_skills.py            # summary: skills by source, all plugins

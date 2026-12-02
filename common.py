@@ -1,6 +1,7 @@
 """Helpers shared by the claude_*.py scripts."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import textwrap
@@ -90,6 +91,34 @@ def session_init():
     finally:
         p.kill()
     raise SystemExit("Could not read the session init event from `claude -p`.")
+
+
+def context_usage():
+    """`/context` run in a headless session (no model turn, no cost), as
+    {section title: [row cells, ...]} with header rows dropped, or {} if it fails."""
+    if CLAUDE is None:
+        raise SystemExit(NO_CLAUDE)
+    try:
+        out = subprocess.run([CLAUDE, "-p", "--output-format", "json",
+                              "--no-session-persistence"], input="/context",
+                             capture_output=True, text=True, timeout=180, env=CLAUDE_ENV).stdout
+        text = json.loads(out).get("result", "")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return {}
+    sections, current = {}, None
+    for line in text.splitlines():
+        if line.startswith("#"):
+            current = line.lstrip("# ").strip()
+            sections[current] = []
+        elif current and line.startswith("|") and not set(line) <= set("|-: "):
+            sections[current].append([c.strip() for c in line.strip().strip("|").split("|")])
+    return {k: rows[1:] for k, rows in sections.items()}
+
+
+def tokens(text):
+    """A /context token figure ("~330", "1.2k", "< 20") as an int."""
+    m = re.search(r"([\d.]+)\s*(k?)", text or "")
+    return round(float(m.group(1)) * (1000 if m.group(2) else 1)) if m else 0
 
 
 def load_json(path):

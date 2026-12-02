@@ -16,6 +16,8 @@ No hardcoded skill lists. Sources:
   - Built-in plugins: `claude plugin list --json`.
   - Who enabled a plugin: enabledPlugins in every settings file (yours, project,
     local, org, managed); the highest-priority one wins.
+  - Tokens: `/context` run headless (no model turn, no cost); the same per-skill
+    figures your terminal's /context shows.
   - User-only skills: `disable-model-invocation: true` in a SKILL.md on disk.
   - Official bundled-skill names (--detail only): rows marked **Skill** in
     https://code.claude.com/docs/en/commands.md
@@ -31,8 +33,8 @@ import re
 import sys
 from pathlib import Path
 
-from common import (CLAUDE, DOCS, HOME, SETTINGS_SOURCES, fetch_docs, fill, load_json,
-                    run, session_init, table)
+from common import (CLAUDE, DOCS, HOME, SETTINGS_SOURCES, context_usage, fetch_docs, fill,
+                    load_json, run, session_init, table, tokens)
 
 DOCS_URL = DOCS + "commands.md"
 
@@ -75,6 +77,10 @@ def main():
     skills = init.get("skills", [])
     skill_set = set(skills)
     loaded = {p["source"]: p for p in init.get("plugins", [])}
+    ctx = context_usage()
+    skill_tok = {r[0]: tokens(r[2]) for r in ctx.get("Skills", []) if len(r) >= 3}
+    ctx_skills = next((r[1] for r in ctx.get("Estimated usage by category", [])
+                       if r and r[0] == "Skills"), None)
 
     listed = run([CLAUDE, "plugin", "list", "--json"])
     listed = json.loads(listed) if listed.strip() else []
@@ -100,6 +106,7 @@ def main():
     builtin_map = {s: p["id"] for p in builtins for s in builtin_skills(p["id"])}
     buckets = {src: [] for src in market}
     buckets.update({k: [] for k in ("builtin", "bundled", "synced", "own", "other")})
+    toks = {k: {} for k in buckets}  # bucket -> {shown name: tokens or None}
     for s in skills:
         prefix, _, name = s.rpartition(":")
         key = (by_prefix[prefix] if prefix in by_prefix
@@ -108,24 +115,30 @@ def main():
                else "own" if s in own_dirs
                else "builtin" if s in builtin_map
                else "bundled")
-        buckets[key].append(name if key in market or key == "synced" else s)
+        shown = name if key in market or key == "synced" else s
+        buckets[key].append(shown)
+        toks[key][shown] = skill_tok.get(s, skill_tok.get(name))
 
-    # One entry per source, in display order: (group, label, names, skill dir or None).
+    # One entry per source, in display order:
+    # (group, label, names, skill dir or None, {name: tokens}).
     plugins = sorted(market, key=lambda src: -len(buckets[src]))
-    sources = [("Plugins", label(src), buckets[src], Path(market[src]["path"]) / "skills")
-               for src in plugins]
-    sources += [("Built-in", "Built-in plugin", buckets["builtin"], None),
-                ("Bundled", "Bundled", buckets["bundled"], None),
-                ("Synced", "Synced", buckets["synced"], None),
-                ("Your own", "Your own", buckets["own"], HOME / "skills")]
+    sources = [("Plugins", label(src), buckets[src], Path(market[src]["path"]) / "skills",
+                toks[src]) for src in plugins]
+    sources += [("Built-in", "Built-in plugin", buckets["builtin"], None, toks["builtin"]),
+                ("Bundled", "Bundled", buckets["bundled"], None, toks["bundled"]),
+                ("Synced", "Synced", buckets["synced"], None, toks["synced"]),
+                ("Your own", "Your own", buckets["own"], HOME / "skills", toks["own"])]
     if buckets["other"]:
-        sources.append(("Other", "Other", buckets["other"], None))
+        sources.append(("Other", "Other", buckets["other"], None, toks["other"]))
 
-    uo = [n for _, _, names, d in sources if d for n in names if user_only(d / n / "SKILL.md")]
-    total = sum(len(names) for _, _, names, _ in sources)
-    group_total = lambda g: sum(len(n) for grp, _, n, _ in sources if grp == g)
+    uo = [n for _, _, names, d, _ in sources if d for n in names if user_only(d / n / "SKILL.md")]
+    total = sum(len(names) for _, _, names, *_ in sources)
+    group_total = lambda g: sum(len(n) for grp, _, n, *_ in sources if grp == g)
+    group_tok = lambda g: sum(t or 0 for grp, *_, tk in sources if grp == g
+                              for t in tk.values())
+    fmt_tok = lambda n: (f"{n / 1000:.1f}k" if n >= 1000 else str(n)) if ctx else "?"
     total_a = group_total("Plugins")
-    names_of = lambda g: [n for grp, _, ns, _ in sources if grp == g for n in ns]
+    names_of = lambda g: [n for grp, _, ns, *_ in sources if grp == g for n in ns]
 
     problems = []
     if len(set(skills)) != len(skills):
@@ -145,11 +158,19 @@ def main():
         "Other": ", ".join(names_of("Other")),
     }
     groups = list(dict.fromkeys(g for g, *_ in sources))
-    rows = [(g, group_total(g), notes[g] if names_of(g) else "-") for g in groups]
-    rows += [None, ("Total", total, ""),
-             ("Only you can run", -len(uo), ", ".join(uo) or "-"),
-             ("Claude can use", total - len(uo), "")]
-    table("1. Skills by source", ["Source", "Skills", "Notes"], rows, ["<", ">", "<"])
+    rows = [(g, group_total(g), fmt_tok(group_tok(g)), notes[g] if names_of(g) else "-")
+            for g in groups]
+    all_tok = sum(group_tok(g) for g in groups)
+    rows += [None, ("Total", total, fmt_tok(all_tok), ""),
+             ("Only you can run", -len(uo), "", ", ".join(uo) or "-"),
+             ("Claude can use", total - len(uo), "", "")]
+    table("1. Skills by source", ["Source", "Skills", "Tokens", "Notes"], rows,
+          ["<", ">", ">", "<"])
+    if ctx:
+        print(f"Tokens = what each skill adds to every session, from /context. Total "
+              f"{fmt_tok(all_tok)}; /context says {ctx_skills or '?'}.")
+    else:
+        print("Tokens: ? = /context could not be read.")
 
     # ---- Table 2: all plugins (marketplace + built-in)
     rows = [(short(s), s.split("@")[1], who(s), "on", len(buckets[s])) for s in plugins]
@@ -169,12 +190,13 @@ def main():
         return
 
     # ---- Table 3: every skill, by source
-    mark = lambda names: [n + ("*" if n in uo else "") for n in sorted(names)]
+    mark = lambda names, tk: [n + ("*" if n in uo else "") +
+                              (f" {tk[n]}" if tk.get(n) else "") for n in sorted(names)]
     rows = []
-    for _, lbl, names, _ in sources:
-        rows += [(lbl, len(names), fill(mark(names))), None]
-    table(f"3. All {total} skills (* = only you can run)", ["Source", "#", "Skills"],
-          rows[:-1], ["<", ">", "<"])
+    for _, lbl, names, _, tk in sources:
+        rows += [(lbl, len(names), fill(mark(names, tk))), None]
+    table(f"3. All {total} skills, with tokens (* = only you can run)",
+          ["Source", "#", "Skills"], rows[:-1], ["<", ">", "<"])
 
     # ---- Table 4: not counted
     docs = documented_bundled_skills() or []
