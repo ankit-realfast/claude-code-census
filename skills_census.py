@@ -32,10 +32,10 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
-HOME = Path.home() / ".claude"
+from common import DOCS, HOME, fetch_docs, fill, load_json, table
+
 
 
 def find_claude():
@@ -55,7 +55,7 @@ CLAUDE = find_claude()
 # this your org's managed plugins silently fail to load (seen when run from an editor).
 CLAUDE_ENV = {**os.environ,
               "PATH": os.pathsep.join([str(Path(CLAUDE).parent), os.environ.get("PATH", "")])}
-DOCS_URL = "https://code.claude.com/docs/en/commands.md"
+DOCS_URL = DOCS + "commands.md"
 
 
 # ---------------------------------------------------------------- sources
@@ -66,13 +66,6 @@ def run(args, timeout=60):
                               env=CLAUDE_ENV).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
-
-
-def load_json(path):
-    try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
-        return {}
 
 
 def session_init():
@@ -107,10 +100,8 @@ def builtin_skills(plugin_id):
 
 def documented_bundled_skills():
     """Names of rows marked **Skill** in the official commands reference, or None."""
-    try:
-        req = urllib.request.Request(DOCS_URL, headers={"User-Agent": "skills-census"})
-        text = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
-    except Exception:
+    text = fetch_docs("commands.md")
+    if text is None:
         return None
     names = [m.group(1) for line in text.splitlines()
              if (m := re.match(r"\|\s*`/([a-z0-9][a-z0-9-]*)[^`]*`\s*\|\s*\*\*\[?Skill\b", line))]
@@ -124,43 +115,6 @@ def user_only(skill_md):
         return False
     fm = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
     return bool(fm and re.search(r"^disable-model-invocation:\s*true\s*$", fm.group(1), re.M))
-
-
-# ---------------------------------------------------------------- output
-
-def fill(names, width=62):
-    """Comma-separated names wrapped to a cell width; returns a multi-line string."""
-    lines, line = [], ""
-    for n in names:
-        piece = n if not line else ", " + n
-        if line and len(line) + len(piece) > width:
-            lines.append(line + ",")
-            line = n
-        else:
-            line += piece
-    lines.append(line or "-")
-    return "\n".join(lines)
-
-
-def table(title, headers, rows, align=None):
-    """Box table. Cells may hold newlines; rows=None entries draw a separator."""
-    align = align or ["<"] * len(headers)
-    cells = [[str(c).split("\n") for c in r] if r else None for r in rows]
-    widths = [max([len(headers[i])] + [len(x) for r in cells if r for x in r[i]])
-              for i in range(len(headers))]
-    bar = lambda l, m, r: l + m.join("─" * (w + 2) for w in widths) + r
-    line = lambda vals: "│" + "│".join(f" {v:{a}{w}} " for v, w, a in zip(vals, widths, align)) + "│"
-    print(f"\n{title}")
-    print(bar("┌", "┬", "┐"))
-    print(line(headers))
-    print(bar("├", "┼", "┤"))
-    for r in cells:
-        if r is None:
-            print(bar("├", "┼", "┤"))
-            continue
-        for k in range(max(len(c) for c in r)):
-            print(line([c[k] if k < len(c) else "" for c in r]))
-    print(bar("└", "┴", "┘"))
 
 
 # ---------------------------------------------------------------- main

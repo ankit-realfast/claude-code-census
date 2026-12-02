@@ -13,5 +13,17 @@ Needs Python 3.8+ and the `claude` CLI. Nothing is hardcoded: it reads a headles
 `claude -p` session's startup event (killed before the model replies), `claude plugin`
 commands, your settings files, and the official commands reference page.
 
+## claude_env.py
+
+Lists the environment variables Claude Code gets, with their values, which settings
+file (yours, project, local, org or managed) or your shell sets each one, and what it
+does according to the docs. Secret-looking values are masked unless you pass `--reveal`.
+
+```
+python3 claude_env.py
+```
+
+## Notes
+
 The bundled count reflects headless mode and can differ by a few from `/reload-skills`
 in the terminal. The script's docstring explains why.
