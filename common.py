@@ -62,6 +62,28 @@ CLAUDE_ENV["MCP_CONNECTION_NONBLOCKING"] = "0"
 CLAUDE_ENV.setdefault("MCP_CONNECT_TIMEOUT_MS", "15000")
 
 
+def session_flags():
+    """Flags so a headless session loads what your terminal does. Headless ignores
+    claudeInChromeDefaultEnabled in .claude.json, so pass --chrome when it is on."""
+    return ["--chrome"] if load_json(CLAUDE_JSON).get("claudeInChromeDefaultEnabled") else []
+
+
+def artifacts_on():
+    """Whether artifacts are on for you. Headless sessions never load them (docs:
+    artifacts, Availability), so scripts can only report them, not measure them."""
+    env = {k: str(v) for _, p in SETTINGS_SOURCES for k, v in (load_json(p).get("env") or {}).items()}
+    if (os.environ.get("CLAUDE_CODE_DISABLE_ARTIFACT") or env.get("CLAUDE_CODE_DISABLE_ARTIFACT")) == "1":
+        return False
+    on = True
+    for _, p in SETTINGS_SOURCES:  # lowest priority first; the last one wins
+        s = load_json(p)
+        if s.get("disableArtifact") is True:
+            on = False
+        if "enableArtifact" in s:
+            on = bool(s["enableArtifact"])
+    return on
+
+
 def run(args, timeout=60):
     """stdout of a command run with CLAUDE_ENV, or "" if it fails."""
     if args and args[0] is None:
@@ -79,7 +101,7 @@ def session_init():
         raise SystemExit(NO_CLAUDE)
     p = subprocess.Popen(
         [CLAUDE, "-p", "--output-format", "stream-json", "--verbose",
-         "--max-turns", "1", "--no-session-persistence"],
+         "--max-turns", "1", "--no-session-persistence", *session_flags()],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
         env=CLAUDE_ENV)
     p.stdin.write("hi")
@@ -104,7 +126,7 @@ def context_usage():
         raise SystemExit(NO_CLAUDE)
     try:
         out = subprocess.run([CLAUDE, "-p", "--output-format", "json",
-                              "--no-session-persistence"], input="/context",
+                              "--no-session-persistence", *session_flags()], input="/context",
                              capture_output=True, text=True, timeout=180, env=CLAUDE_ENV).stdout
         text = json.loads(out).get("result", "")
     except (OSError, subprocess.SubprocessError, ValueError, AttributeError):

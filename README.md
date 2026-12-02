@@ -28,8 +28,9 @@ python3 claude_skills.py            # summary: skills by source, all plugins
 python3 claude_skills.py --detail   # adds every skill name and what isn't counted
 ```
 
-The bundled count reflects headless mode and can differ by a few from `/reload-skills`
-in the terminal. The script's docstring explains why.
+"Claude can use" comes from `/context` and matches it exactly in a `claude -p` session.
+Your terminal's `/reload-skills` can be a few higher: some skills (such as ship and
+steward) never load with `-p`. `--detail` lists them.
 
 ## claude_agents.py
 

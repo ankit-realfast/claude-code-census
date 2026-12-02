@@ -27,12 +27,12 @@ import re
 import time
 from pathlib import Path
 
-from common import (CLAUDE_JSON, context_usage, load_json, recent_transcripts,
+from common import (CLAUDE_JSON, artifacts_on, context_usage, load_json, recent_transcripts,
                     session_init, table, tokens, wrap)
 
-SOURCES = {"plugin": "Plugins", "user": "Yours (~/.claude.json)", "local": "This folder only",
+SOURCES = {"plugin": "Plugins", "dynamic": "Claude Code (e.g. Chrome)", "user": "Yours (~/.claude.json)", "local": "This folder only",
            "project": "Project (.mcp.json)", "claudeai": "claude.ai connectors",
-           "managed": "Managed by your org"}
+           "managed": "Managed by your org", "terminal": "Terminal only (not measured)"}
 STATUS = {"connected": "connected", "needs-auth": "needs sign-in", "pending": "not checked*",
           "failed": "failed", "disabled": "off"}
 
@@ -93,8 +93,11 @@ def main():
         rows_all.append((src, name, status, n, last, tools, tok))
         by_source.setdefault(src, []).append((status, n, tok))
 
+    if artifacts_on():  # on for you, but headless sessions never load it
+        rows_all.append(("terminal", "Artifacts (claude.ai pages)", "terminal only", 0, 0, None, None))
+        by_source.setdefault("terminal", []).append(("terminal only", 0, None))
     used = sum(1 for r in rows_all if r[3])
-    print(f"{len(servers)} MCP servers: " + ", ".join(
+    print(f"{len(rows_all)} MCP servers: " + ", ".join(
         f"{SOURCES.get(k, k).split(' (')[0]} {len(v)}" for k, v in by_source.items())
         + f". {used} used in your last {span[0] if span else 0} sessions.")
 
@@ -107,7 +110,7 @@ def main():
                      sum(1 for _, n, _ in items if n), sum(t or 0 for *_, t in items)])
     all_tok = sum(r[6] for r in rows)
     rows = [r[:6] + [fmt_tok(r[6]) if r[6] else "-"] for r in rows]
-    rows += [None, ("Total", len(servers), sum(r[2] for r in rows), sum(r[3] for r in rows),
+    rows += [None, ("Total", len(rows_all), sum(r[2] for r in rows), sum(r[3] for r in rows),
                     sum(r[4] for r in rows), used, fmt_tok(all_tok))]
     table("1. MCP servers by source", ["Source", "Servers", "Connected", "Needs sign-in",
                                        "Off here", "Used recently", "Tokens"], rows,
@@ -130,6 +133,10 @@ def main():
     print("'off here' = turned off with /mcp for this folder only; it may be on elsewhere.\n"
           "Tokens = size of the server's tool definitions, from /context. Most tools are\n"
           "deferred: they cost tokens only once Claude loads them. '-' = not connected.")
+    if artifacts_on():
+        print("'terminal only' = artifacts are on for you, but sessions started with -p never\n"
+              "load them (docs: artifacts, Availability), so their tokens aren't counted here;\n"
+              "see /context in your terminal.")
     if any(r[2] == STATUS["pending"] for r in rows_all):
         print("'not checked*' = still connecting after the wait (MCP_CONNECT_TIMEOUT_MS); "
               "these\nconnect normally in a real session.")

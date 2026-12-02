@@ -23,10 +23,10 @@ No hardcoded skill lists. Sources:
     https://code.claude.com/docs/en/commands.md
 
 Headless vs the interactive terminal: everything matches the terminal except
-the bundled count. Some bundled skills Claude can use headless are user-only in
-the terminal, and skills that need terminal-only tools (such as Chrome) never
-load headless. So the total Claude can use may differ by a few from
-/reload-skills. Run --detail to see which documented bundled skills didn't load.
+a few skills -p can't load (they show in --detail, table 4). The session is
+started with --chrome when your claudeInChromeDefaultEnabled setting is on, as
+the terminal does. "Only you can run" = loaded but missing from /context, which
+lists only skills Claude can use (falls back to SKILL.md frontmatter).
 """
 import json
 import re
@@ -107,6 +107,7 @@ def main():
     buckets = {src: [] for src in market}
     buckets.update({k: [] for k in ("builtin", "bundled", "synced", "own", "other")})
     toks = {k: {} for k in buckets}  # bucket -> {shown name: tokens or None}
+    matched = set()  # /context skill names that match a loaded skill
     for s in skills:
         prefix, _, name = s.rpartition(":")
         key = (by_prefix[prefix] if prefix in by_prefix
@@ -117,7 +118,9 @@ def main():
                else "bundled")
         shown = name if key in market or key == "synced" else s
         buckets[key].append(shown)
-        toks[key][shown] = skill_tok.get(s, skill_tok.get(name))
+        hit = s if s in skill_tok else name if name in skill_tok else None
+        toks[key][shown] = skill_tok.get(hit)
+        matched.add(hit)
 
     # One entry per source, in display order:
     # (group, label, names, skill dir or None, {name: tokens}).
@@ -131,7 +134,14 @@ def main():
     if buckets["other"]:
         sources.append(("Other", "Other", buckets["other"], None, toks["other"]))
 
-    uo = [n for _, _, names, d, _ in sources if d for n in names if user_only(d / n / "SKILL.md")]
+    # Only you can run: /context lists every skill Claude can use, so a loaded skill missing
+    # from it is user-only. Without /context, fall back to the SKILL.md frontmatter.
+    if skill_tok:
+        uo = [n for *_, names, _, tk in sources for n in names if tk.get(n) is None]
+    else:
+        uo = [n for _, _, names, d, _ in sources if d for n in names
+              if user_only(d / n / "SKILL.md")]
+    extra = sorted(set(skill_tok) - matched)  # /context skills that aren't session skills
     total = sum(len(names) for _, _, names, *_ in sources)
     group_total = lambda g: sum(len(n) for grp, _, n, *_ in sources if grp == g)
     group_tok = lambda g: sum(t or 0 for grp, *_, tk in sources if grp == g
@@ -147,8 +157,9 @@ def main():
         problems.append(f"rows add to {total}, session reported {len(skills)}")
 
     # ---- Table 1: skills by source
-    print(f"You have {total - len(uo)} skills Claude can use "
-          f"({total} total, {len(uo)} only you can run).")
+    can_use = total - len(uo) + len(extra)
+    print(f"You have {can_use} skills Claude can use ({total} loaded, {len(uo)} only you can "
+          f"run" + (f", {len(extra)} more listed by /context" if extra else "") + ").")
     notes = {
         "Plugins": f"{len(market)} marketplace plugins (table 2)",
         "Built-in": ", ".join(names_of("Built-in")) + " (via built-in plugin)",
@@ -162,8 +173,10 @@ def main():
             for g in groups]
     all_tok = sum(group_tok(g) for g in groups)
     rows += [None, ("Total", total, fmt_tok(all_tok), ""),
-             ("Only you can run", -len(uo), "", ", ".join(uo) or "-"),
-             ("Claude can use", total - len(uo), "", "")]
+             ("Only you can run", -len(uo), "", fill(sorted(uo), 38) if uo else "-")]
+    if extra:
+        rows.append(("Commands /context\nlists as skills", len(extra), "", ", ".join(extra)))
+    rows.append(("Claude can use", can_use, "", "should match /context" if skill_tok else ""))
     table("1. Skills by source", ["Source", "Skills", "Tokens", "Notes"], rows,
           ["<", ">", ">", "<"])
     if ctx:
@@ -182,8 +195,9 @@ def main():
           ["<", "<", "<", "<", ">"])
 
     print(f"\nCheck: {'OK' if not problems else 'FAILED - ' + '; '.join(problems)}. "
-          f"Plugin skills ({total_a}) match /reload-plugins; the bundled count is headless"
-          f"\nand may differ from /reload-skills by a few (see docstring).")
+          f"Plugin skills ({total_a}) match /reload-plugins. 'Claude can use' matches\n"
+          f"/context in a -p session; your terminal's /reload-skills adds the few skills -p\n"
+          f"can't load (table 4 with --detail).")
 
     if not detail:
         print("Run with --detail for every skill name and what is not counted.")
