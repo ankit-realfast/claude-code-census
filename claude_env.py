@@ -72,6 +72,8 @@ def main():
               "by Claude Code itself.")
     print(f"\n{len(docs)} variables are documented in all: {DOCS}env-vars")
 
+    return {"env": len(found) + len(shell)}
+
 
 if __name__ == "__main__":
     main()

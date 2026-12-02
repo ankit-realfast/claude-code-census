@@ -153,6 +153,8 @@ def main():
     if not detail:
         print("Run with --detail to see every hook's matcher and command.")
 
+    return {"plugin_hooks": from_plugins, "hooks": len(hooks)}
+
 
 if __name__ == "__main__":
     main()

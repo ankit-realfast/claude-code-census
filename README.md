@@ -3,8 +3,14 @@
 Five scripts that show what your Claude Code setup loads, where each piece comes from,
 and how the numbers line up with `/reload-plugins` and `/reload-skills`.
 
+**Start here:** `python3 claude_census.py` runs all five in one go (faster: one
+background session shared by all) and opens with a summary table putting each count
+next to the `/reload-plugins` or `/context` figure it should match. Add `--detail` for
+every report's detail tables. Each script also runs on its own.
+
 | Script | Shows | Matches |
 |---|---|---|
+| `claude_census.py` | All five below, with a summary first | All of the below |
 | `claude_skills.py` | Skills by source with token cost, and every plugin | `/reload-plugins` skills; `/reload-skills` within a few |
 | `claude_agents.py` | Agents (subagents) by source | `/reload-plugins` agents |
 | `claude_hooks.py` | Hooks by source, and how fast they run | `/reload-plugins` hooks |

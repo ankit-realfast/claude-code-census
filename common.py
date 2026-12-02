@@ -1,4 +1,5 @@
 """Helpers shared by the claude_*.py scripts."""
+import functools
 import json
 import os
 import re
@@ -95,6 +96,7 @@ def run(args, timeout=60):
         return ""
 
 
+@functools.lru_cache(maxsize=None)
 def session_init():
     """Start a headless session, return its init event, kill it before the model answers."""
     if CLAUDE is None:
@@ -119,6 +121,7 @@ def session_init():
     raise SystemExit("Could not read the session init event from `claude -p`.")
 
 
+@functools.lru_cache(maxsize=None)
 def context_usage():
     """`/context` run in a headless session (no model turn, no cost), as
     {section title: [row cells, ...]} with header rows dropped, or {} if it fails."""

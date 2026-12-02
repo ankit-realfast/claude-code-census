@@ -106,6 +106,8 @@ def main():
         print(f"\nNot loaded headless: {', '.join(missing)} (listed in the docs; available "
               "in the terminal).")
 
+    return {"agents": len(agents), "not_headless": len(missing)}
+
 
 if __name__ == "__main__":
     main()

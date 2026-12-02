@@ -150,6 +150,9 @@ def main():
         print(f"\n3. LSP servers: none (checked {len(plugins)} plugins; should match "
               "/reload-plugins).")
 
+    return {"plugin_mcp": len(by_source.get("plugin", [])), "mcp": len(rows_all),
+            "mcp_tokens": fmt_tok(all_tok), "lsp": len(lsp)}
+
 
 if __name__ == "__main__":
     main()

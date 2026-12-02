@@ -172,6 +172,9 @@ def main():
     rows = [(g, group_total(g), fmt_tok(group_tok(g)), notes[g] if names_of(g) else "-")
             for g in groups]
     all_tok = sum(group_tok(g) for g in groups)
+    summary = {"plugins": len(market), "plugin_skills": total_a, "skills": total,
+               "user_only": len(uo), "can_use": can_use, "skill_tokens": fmt_tok(all_tok),
+               "ctx_skills": len(skill_tok), "ctx_skill_tokens": ctx_skills}
     rows += [None, ("Total", total, fmt_tok(all_tok), ""),
              ("Only you can run", -len(uo), "", fill(sorted(uo), 38) if uo else "-")]
     if extra:
@@ -201,7 +204,7 @@ def main():
 
     if not detail:
         print("Run with --detail for every skill name and what is not counted.")
-        return
+        return summary
 
     # ---- Table 3: every skill, by source
     mark = lambda names, tk: [n + ("*" if n in uo else "") +
@@ -228,6 +231,8 @@ def main():
     clash = any(sets[i] & sets[j] for i in range(3) for j in range(i + 1, 3))
     print(f"\nDetail check: {'FAILED' if clash else 'OK'}. Each skill appears once in table 3; "
           f"table 4 overlaps with nothing.")
+
+    return summary
 
 
 if __name__ == "__main__":
