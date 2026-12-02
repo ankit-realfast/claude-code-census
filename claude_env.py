@@ -3,8 +3,10 @@
 set, and what it does.
 
 Usage:
-  python3 claude_env.py            values shown, secrets masked
-  python3 claude_env.py --reveal   secrets shown too (don't paste that output anywhere)
+  python3 claude_env.py
+
+Values are printed in full, including tokens and auth headers: don't paste the
+output anywhere public.
 
 Sources:
   - The `env` block of each settings file, lowest to highest priority:
@@ -13,13 +15,9 @@ Sources:
     managed (managed-settings.json). Where a key is set twice, the later one wins.
   - Your shell: any documented Claude Code variable present in the environment.
   - What each one does: https://code.claude.com/docs/en/env-vars.md (optional).
-
-A value is masked when its name looks secret (TOKEN, KEY, SECRET, PASSWORD, AUTH,
-HEADERS, CREDENTIAL, COOKIE) or the value itself looks like a token.
 """
 import os
 import re
-import sys
 from pathlib import Path
 
 from common import HOME, fetch_docs, load_json, table, wrap
@@ -32,8 +30,6 @@ SOURCES = [  # (label, path), lowest priority first
     ("managed", Path("/Library/Application Support/ClaudeCode/managed-settings.json")),
     ("managed", Path("/etc/claude-code/managed-settings.json")),
 ]
-SECRET_NAME = re.compile(r"TOKEN|KEY|SECRET|PASSWORD|AUTH|HEADERS|CREDENTIAL|COOKIE", re.I)
-SECRET_VALUE = re.compile(r"^(sk-|gh[pousr]_|xox[abp]-|Bearer\s|Basic\s)|^[A-Za-z0-9+/_=-]{32,}$")
 
 
 def documented_vars():
@@ -48,16 +44,7 @@ def documented_vars():
     return out
 
 
-def shown(name, value, reveal):
-    value = str(value)
-    is_uuid = re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", value, re.I)
-    if reveal or is_uuid or not (SECRET_NAME.search(name) or SECRET_VALUE.search(value)):
-        return value if len(value) <= 40 else value[:37] + "..."
-    return f"•••• ({len(value)} chars, masked)"
-
-
 def main():
-    reveal = "--reveal" in sys.argv[1:]
     docs = documented_vars()
     fallback = lambda k: ("Standard OpenTelemetry setting (see the monitoring docs)."
                           if k.startswith("OTEL_") else "(not in the docs)")
@@ -70,24 +57,21 @@ def main():
             found.setdefault(k, []).append((label, v))
     shell = {k: v for k, v in os.environ.items() if k in docs and k not in found}
 
-    masked = sum(1 for k, v in [(k, s[-1][1]) for k, s in found.items()] + list(shell.items())
-                 if shown(k, v, False).startswith("••••"))
     print(f"{len(found) + len(shell)} env vars set for Claude Code: {len(found)} in settings "
-          f"files, {len(shell)} in your shell." + ("" if reveal else
-          f" {masked} secret values masked (--reveal to show)."))
+          f"files, {len(shell)} in your shell. Values are shown in full, secrets included.")
 
     rows = []
     for k in sorted(found):
         setters = found[k]
         by = setters[-1][0] + (f" (overrides {', '.join(s for s, _ in setters[:-1])})"
                                if len(setters) > 1 else "")
-        rows.append((k, shown(k, setters[-1][1], reveal), by, what(k)))
+        rows.append((k, wrap(str(setters[-1][1]), 40), by, what(k)))
     if rows:
         table("1. Set in settings files", ["Variable", "Value", "Set by", "What it does"], rows)
     else:
         print("\n1. Set in settings files: none")
 
-    rows = [(k, shown(k, v, reveal), what(k)) for k, v in sorted(shell.items())]
+    rows = [(k, wrap(str(v), 40), what(k)) for k, v in sorted(shell.items())]
     if rows:
         table("2. Set in your shell (Claude Code variables only)",
               ["Variable", "Value", "What it does"], rows)

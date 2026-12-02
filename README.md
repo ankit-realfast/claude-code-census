@@ -17,7 +17,8 @@ commands, your settings files, and the official commands reference page.
 
 Lists the environment variables Claude Code gets, with their values, which settings
 file (yours, project, local, org or managed) or your shell sets each one, and what it
-does according to the docs. Secret-looking values are masked unless you pass `--reveal`.
+does according to the docs. Values are printed in full, including tokens and auth
+headers, so don't paste the output anywhere public.
 
 ```
 python3 claude_env.py
