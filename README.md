@@ -1,4 +1,4 @@
-# claude-skills-census
+# claude-code-census
 
 Five scripts that show what your Claude Code setup loads, where each piece comes from,
 and how the numbers line up with `/reload-plugins` and `/reload-skills`.
