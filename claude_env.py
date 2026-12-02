@@ -19,7 +19,7 @@ Sources:
 import os
 import re
 
-from common import SETTINGS_SOURCES, fetch_docs, load_json, table, wrap
+from common import DOCS, SETTINGS_SOURCES, fetch_docs, load_json, table, wrap
 
 
 def documented_vars():
@@ -70,8 +70,7 @@ def main():
     if os.environ.get("CLAUDECODE"):
         print("\nNote: run from inside Claude Code, so some shell variables above were set "
               "by Claude Code itself.")
-    print(f"\n{len(docs)} variables are documented in all: "
-          "https://code.claude.com/docs/en/env-vars")
+    print(f"\n{len(docs)} variables are documented in all: {DOCS}env-vars")
 
 
 if __name__ == "__main__":

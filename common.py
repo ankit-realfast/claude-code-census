@@ -1,4 +1,4 @@
-"""Helpers shared by claude_skills.py, claude_env.py and claude_hooks.py."""
+"""Helpers shared by the claude_*.py scripts."""
 import json
 import os
 import shutil
@@ -7,7 +7,7 @@ import textwrap
 import urllib.request
 from pathlib import Path
 
-HOME = Path.home() / ".claude"
+HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
 DOCS = "https://code.claude.com/docs/en/"
 
 def _settings_sources():
@@ -99,7 +99,7 @@ def load_json(path):
 def fetch_docs(page):
     """Text of a Claude Code docs page (e.g. "commands.md"), or None if unreachable."""
     try:
-        req = urllib.request.Request(DOCS + page, headers={"User-Agent": "claude-skills-census"})
+        req = urllib.request.Request(DOCS + page, headers={"User-Agent": "claude-code-census"})
         return urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
     except Exception:
         return None

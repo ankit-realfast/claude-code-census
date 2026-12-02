@@ -14,25 +14,25 @@ No hardcoded skill lists. Sources:
     reads that first event and kills the session before the model replies.
   - Built-in plugin skills: `claude plugin details <id>`.
   - Built-in plugins: `claude plugin list --json`.
-  - Who enabled a plugin: ~/.claude/settings.json vs remote-settings.json (org).
+  - Who enabled a plugin: enabledPlugins in every settings file (yours, project,
+    local, org, managed); the highest-priority one wins.
   - User-only skills: `disable-model-invocation: true` in a SKILL.md on disk.
   - Official bundled-skill names (--detail only): rows marked **Skill** in
     https://code.claude.com/docs/en/commands.md
 
 Headless vs the interactive terminal: everything matches the terminal except
-the bundled count. 8 bundled skills (batch, claude-approvals, debug, design,
-design-sync, doctor, run-skill-generator, verify) are invocable headless but
-user-only in the terminal, and skills that need terminal-only tools (Artifact,
-Chrome) never appear headless. artifact-design and keybindings-help are in no
-readable source. So the invocable total can differ by a few from /reload-skills.
+the bundled count. Some bundled skills Claude can use headless are user-only in
+the terminal, and skills that need terminal-only tools (such as Chrome) never
+load headless. So the total Claude can use may differ by a few from
+/reload-skills. Run --detail to see which documented bundled skills didn't load.
 """
 import json
 import re
 import sys
 from pathlib import Path
 
-from common import (CLAUDE, DOCS, HOME, fetch_docs, fill, load_json, run, session_init,
-                    table)
+from common import (CLAUDE, DOCS, HOME, SETTINGS_SOURCES, fetch_docs, fill, load_json,
+                    run, session_init, table)
 
 DOCS_URL = DOCS + "commands.md"
 
@@ -81,11 +81,16 @@ def main():
     listed = listed if isinstance(listed, list) else listed.get("plugins", [])
     builtins = sorted((p for p in listed if p["id"].endswith("@builtin")), key=lambda p: p["id"])
 
-    user_enabled = load_json(HOME / "settings.json").get("enabledPlugins", {}) or {}
-    org_enabled = load_json(HOME / "remote-settings.json").get("enabledPlugins", {}) or {}
+    enabled_by = {}  # lowest priority first; the last one wins
+    for lbl, path in SETTINGS_SOURCES:
+        for pid, on in (load_json(path).get("enabledPlugins") or {}).items():
+            if on:
+                enabled_by[pid] = lbl
+            else:
+                enabled_by.pop(pid, None)
     own_dirs = {d.name for d in (HOME / "skills").glob("*") if (d / "SKILL.md").is_file()}
 
-    who = lambda src: "org" if org_enabled.get(src) else "you"
+    who = lambda src: enabled_by.get(src, "?")
     short = lambda pid: pid.split("@")[0].replace("cc-plugin-", "")
     label = lambda src: short(src) + (" (org)" if who(src) == "org" else "")
 

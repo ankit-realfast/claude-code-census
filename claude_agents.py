@@ -85,8 +85,7 @@ def main():
     for name in set(docs) | {a.lower() for a in loaded if a not in agents}:
         shown = lower.get(name, name)
         if shown not in agents:
-            agents[shown] = ("built-in", docs.get(name, "Catch-all agent for any task "
-                                                       "(not described in the docs)."))
+            agents[shown] = ("built-in", docs.get(name, "(not in the docs)"))
 
     counts = {}
     for src, _ in agents.values():
