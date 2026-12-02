@@ -35,6 +35,16 @@ python3 claude_hooks.py
 python3 claude_hooks.py --detail
 ```
 
+## claude_agents.py
+
+Lists every agent (subagent) Claude Code can hand work to: built-in, from plugins, your
+own (`~/.claude/agents`) or the project's, with what each is for. The total should match
+the agents count of `/reload-plugins`.
+
+```
+python3 claude_agents.py
+```
+
 ## Notes
 
 The bundled count reflects headless mode and can differ by a few from `/reload-skills`
