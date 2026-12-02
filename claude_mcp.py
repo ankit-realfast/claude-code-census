@@ -15,6 +15,8 @@ Sources:
     (or $CLAUDE_CONFIG_DIR/.claude.json if that is set).
     Turning a server off with /mcp applies to one folder (project) at a time.
   - Use: MCP tool calls in your ~50 most recent session transcripts, all projects.
+  - Tools and tokens: `/context` run headless (no model turn, no cost). Only servers
+    that finished connecting are measured; the rest show '-'.
   - LSP servers: each loaded plugin's .lsp.json or the `lspServers` key of its plugin.json.
 
 No server commands, URLs, environment values or headers are printed: they can hold
@@ -25,7 +27,8 @@ import re
 import time
 from pathlib import Path
 
-from common import CLAUDE_JSON, load_json, recent_transcripts, session_init, table, wrap
+from common import (CLAUDE_JSON, context_usage, load_json, recent_transcripts,
+                    session_init, table, tokens, wrap)
 
 SOURCES = {"plugin": "Plugins", "user": "Yours (~/.claude.json)", "local": "This folder only",
            "project": "Project (.mcp.json)", "claudeai": "claude.ai connectors",
@@ -74,14 +77,21 @@ def main():
     here = load_json(CLAUDE_JSON).get("projects", {}).get(str(Path.cwd()), {})
     off_here = set(here.get("disabledMcpServers") or [])
     calls, span = usage()
+    measured = {}  # normalized server -> (tools, tokens)
+    for r in context_usage().get("MCP Tools", []):
+        if len(r) >= 3:
+            n, t = measured.get(r[1], (0, 0))
+            measured[r[1]] = (n + 1, t + tokens(r[2]))
+    fmt_tok = lambda n: f"{n / 1000:.1f}k" if n >= 1000 else str(n)
 
     rows_all, by_source = [], {}
     for s in servers:
         name, src = s["name"], s.get("source", "?")
         status = "off here" if name in off_here else STATUS.get(s.get("status"), s.get("status"))
         n, last = calls.get(normalize(name), (0, 0))
-        rows_all.append((src, name, status, n, last))
-        by_source.setdefault(src, []).append((status, n))
+        tools, tok = measured.get(normalize(name), (None, None))
+        rows_all.append((src, name, status, n, last, tools, tok))
+        by_source.setdefault(src, []).append((status, n, tok))
 
     used = sum(1 for r in rows_all if r[3])
     print(f"{len(servers)} MCP servers: " + ", ".join(
@@ -91,31 +101,38 @@ def main():
     # ---- Table 1: by source
     rows = []
     for src, items in by_source.items():
-        count = lambda st: sum(1 for s, _ in items if s == st)
-        rows.append((SOURCES.get(src, src), len(items), count("connected"),
-                     count("needs sign-in"), count("off here"), sum(1 for _, n in items if n)))
+        count = lambda st: sum(1 for s, *_ in items if s == st)
+        rows.append([SOURCES.get(src, src), len(items), count("connected"),
+                     count("needs sign-in"), count("off here"),
+                     sum(1 for _, n, _ in items if n), sum(t or 0 for *_, t in items)])
+    all_tok = sum(r[6] for r in rows)
+    rows = [r[:6] + [fmt_tok(r[6]) if r[6] else "-"] for r in rows]
     rows += [None, ("Total", len(servers), sum(r[2] for r in rows), sum(r[3] for r in rows),
-                    sum(r[4] for r in rows), used)]
+                    sum(r[4] for r in rows), used, fmt_tok(all_tok))]
     table("1. MCP servers by source", ["Source", "Servers", "Connected", "Needs sign-in",
-                                       "Off here", "Used recently"], rows,
-          ["<", ">", ">", ">", ">", ">"])
+                                       "Off here", "Used recently", "Tokens"], rows,
+          ["<", ">", ">", ">", ">", ">", ">"])
     print(f"Plugins row should match \"plugin MCP server\" in /reload-plugins "
           f"({len(by_source.get('plugin', []))}).")
 
     # ---- Table 2: every server
     order = list(SOURCES)
-    rows = [(wrap(name, 44), SOURCES.get(src, src).split(" (")[0], status, n or "-",
+    rows = [(wrap(name, 44), SOURCES.get(src, src).split(" (")[0], status, tools or "-",
+             fmt_tok(tok) if tok else "-", n or "-",
              time.strftime("%d %b", time.localtime(last)) if last else "-")
-            for src, name, status, n, last in sorted(
+            for src, name, status, n, last, tools, tok in sorted(
                 rows_all, key=lambda r: (order.index(r[0]) if r[0] in order else 99, -r[3],
                                          r[1].lower()))]
     when = f"last {span[0]} sessions, {span[1]} to {span[2]}" if span else "no transcripts"
     table(f"2. Every MCP server (calls from your {when})",
-          ["Server", "Source", "Status", "Calls", "Last used"], rows,
-          ["<", "<", "<", ">", "<"])
+          ["Server", "Source", "Status", "Tools", "Tokens", "Calls", "Last used"], rows,
+          ["<", "<", "<", ">", ">", ">", "<"])
     print("'off here' = turned off with /mcp for this folder only; it may be on elsewhere.\n"
           "'not checked*' = still connecting when the script stopped its session; these\n"
-          "connect normally in a real session.")
+          "connect normally in a real session.\n"
+          "Tokens = size of the server's tool definitions, from /context. Most tools are\n"
+          "deferred: they cost tokens only once Claude loads them. '-' = not connected yet\n"
+          "when measured, so not counted.")
 
     # ---- Table 3: LSP servers
     plugins = [p for p in init.get("plugins", []) if not p.get("source", "").endswith("@builtin")]

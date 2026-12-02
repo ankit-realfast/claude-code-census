@@ -8,7 +8,7 @@ and how the numbers line up with `/reload-plugins` and `/reload-skills`.
 | `claude_skills.py` | Skills by source with token cost, and every plugin | `/reload-plugins` skills; `/reload-skills` within a few |
 | `claude_agents.py` | Agents (subagents) by source | `/reload-plugins` agents |
 | `claude_hooks.py` | Hooks by source, and how fast they run | `/reload-plugins` hooks |
-| `claude_mcp.py` | MCP servers and LSP servers, status and use | `/reload-plugins` MCP and LSP servers |
+| `claude_mcp.py` | MCP servers and LSP servers, status, use and token cost | `/reload-plugins` MCP and LSP servers |
 | `claude_env.py` | Environment variables, values, where each is set | — |
 
 Needs Python 3.8+ and the `claude` CLI. Nothing is hardcoded: the scripts read a
@@ -55,7 +55,8 @@ python3 claude_hooks.py --detail
 
 Lists every MCP server (a connection to an external tool) by source: plugins, yours,
 the project's, or claude.ai connectors. Shows each one's status, whether it is turned
-off for the current folder, and how often you called it recently. Also lists LSP servers
+off for the current folder, and how often you called it recently, and its tool count and token cost from `/context` (only
+for servers that finished connecting). Also lists LSP servers
 that plugins add. Commands, URLs and headers are never printed.
 
 ```
